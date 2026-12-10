@@ -356,3 +356,6 @@ function stripDangerousHTML(html) {
   toRemove.forEach(n => n.parentNode && n.parentNode.removeChild(n));
   return div.innerHTML;
 }
+
+// Deep link from homepage hero: select-your-path.html#buy / #sell opens that flow.
+if (location.hash === "#buy" || location.hash === "#sell") startFlow(location.hash.slice(1));
