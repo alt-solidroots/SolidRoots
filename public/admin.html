@@ -73,6 +73,10 @@
                         <div class="stat-value" id="stat-week">–</div>
                         <div class="stat-label">Last 7 Days</div>
                     </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="stat-common">–</div>
+                        <div class="stat-label">Common Locations</div>
+                    </div>
                 </div>
 
                 <div class="toolbar">
@@ -90,6 +94,7 @@
                     <button class="btn-pill active" data-type="all">All</button>
                     <button class="btn-pill" data-type="buy">Buy</button>
                     <button class="btn-pill" data-type="sell">Sell</button>
+                    <button class="btn-pill" data-type="common" title="Buyers and sellers at the same location">Common</button>
                 </div>
                 <div class="filter-row filter-row-sub" id="prop-filters">
                     <button class="btn-pill active" data-prop="all">All Property Types</button>
@@ -297,11 +302,24 @@ function getLocation(ans) { return pick(ans, LOCATION_KEYS); }
 function getBudget(ans) { return pick(ans, BUDGET_KEYS); }
 function getPhone(row) { return row.phone || row._answers["Phone Number"] || row._answers["Contact"] || ""; }
 function getEmail(row) { return row.email || row._answers["What is your email address?"] || ""; }
+// "Sector 21, Sonipat" and "sector 21 sonipat" become the same key.
+// ponytail: exact match after normalising; "Sonipat" won't match "Sector 21, Sonipat". Add fuzzy matching if that matters.
+function locKey(ans) { return getLocation(ans).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 function isUrl(v) { return typeof v === "string" && /^https?:\/\//i.test(v); }
 function hasFiles(ans) { return Object.values(ans).some(isUrl); }
 
+// ── Common: locations with at least one buyer AND one seller ──
+let commonLocs = new Set();
+function computeCommon() {
+    const buy = new Set(), sell = new Set();
+    allData.forEach(r => { const k = locKey(r._answers); if (k) (r.type === "buy" ? buy : sell).add(k); });
+    commonLocs = new Set([...buy].filter(k => sell.has(k)));
+}
+
 // ── Stats ────────────────────────────────────────────────────
 function updateStats() {
+    computeCommon();
+    document.getElementById("stat-common").textContent = commonLocs.size;
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
     document.getElementById("stat-total").textContent = allData.length;
     document.getElementById("stat-buy").textContent = allData.filter(d => d.type === "buy").length;
@@ -313,13 +331,18 @@ function updateStats() {
 function applyFilter() {
     const q = document.getElementById("search-input").value.toLowerCase().trim();
     filtered = allData.filter(r => {
-        if (currentType !== "all" && r.type !== currentType) return false;
+        if (currentType === "common") { if (!commonLocs.has(locKey(r._answers))) return false; }
+        else if (currentType !== "all" && r.type !== currentType) return false;
         if (currentProp !== "all" && getProperty(r._answers) !== currentProp) return false;
         if (!q) return true;
         const hay = [getName(r._answers), getPhone(r), getEmail(r), getLocation(r._answers),
             getProperty(r._answers), getBudget(r._answers)].join(" ").toLowerCase();
         return hay.includes(q);
     });
+    // Group each location's buyers and sellers next to each other.
+    if (currentType === "common") {
+        filtered.sort((a, b) => locKey(a._answers).localeCompare(locKey(b._answers)) || a.type.localeCompare(b.type));
+    }
     currentPage = 1;
     renderTable();
 }
